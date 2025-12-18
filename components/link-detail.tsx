@@ -38,7 +38,7 @@ import AppSidebar from "./sidebar"
 import { useLinks } from "@/hooks/use-links"
 import { useRouter } from "next/navigation"
 import Toast from "./toast-notification"
-import { Link as DatabaseLink } from "@/lib/supabase/types"
+import { StoredLink } from "@/lib/storage"
 
 interface LinkDetailProps {
   linkId: string
@@ -96,8 +96,8 @@ export function LinkDetail({ linkId }: LinkDetailProps) {
               .filter(tag => tag.length > 0)
           : []
         
-        // Map UI form data to database schema
-        const databaseUpdates: Partial<DatabaseLink> = {
+        // Map UI form data to storage schema
+        const storageUpdates: Partial<StoredLink> = {
           destination_url: formData.originalUrl,
           slug: formData.shortUrl,
           tags: tagsArray,
@@ -106,8 +106,8 @@ export function LinkDetail({ linkId }: LinkDetailProps) {
           description: formData.description,
         }
         
-        // Update database
-        const success = await updateLinkInDatabase(linkId, databaseUpdates)
+        // Update storage
+        const success = await updateLinkInDatabase(linkId, storageUpdates)
         
         if (success) {
           // Update local state (this will be handled by updateLinkInDatabase)
@@ -124,7 +124,7 @@ export function LinkDetail({ linkId }: LinkDetailProps) {
             router.push('/')
           }, 1800)
         } else {
-          throw new Error('Failed to update link in database')
+          throw new Error('Failed to update link in storage')
         }
       } catch (error) {
         // Show error toast

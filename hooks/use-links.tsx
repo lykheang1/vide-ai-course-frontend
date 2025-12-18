@@ -1,8 +1,6 @@
 "use client"
 import React, { useState, createContext, useContext, ReactNode, useEffect, useCallback, useMemo } from 'react'
-import { Link as DatabaseLink } from '@/lib/supabase/types'
-import { getLinksWithClickCounts, updateLink as updateDatabaseLink } from '@/lib/supabase/helpers'
-import { useRealtime } from './use-realtime'
+import { linksStorage, StoredLink } from '@/lib/storage'
 import { showErrorToast } from '@/lib/utils'
 
 
@@ -21,30 +19,30 @@ export interface Link {
   conversionTracking?: boolean
 }
 
-// Helper function to convert database link to UI link
-const convertDatabaseLinkToUI = (dbLink: DatabaseLink, clicks: number = 0): Link => {
+// Helper function to convert stored link to UI link
+const convertStoredLinkToUI = (storedLink: StoredLink, clicks: number = 0): Link => {
   return {
-    id: dbLink.id,
+    id: storedLink.id,
     favicon: "/placeholder.svg",
-    shortUrl: `localhost:3000/${dbLink.slug || 'unknown'}`,
-    originalUrl: dbLink.destination_url || '',
-    description: dbLink.description || 'Untitled Link',
+    shortUrl: `localhost:3000/${storedLink.slug || 'unknown'}`,
+    originalUrl: storedLink.destination_url || '',
+    description: storedLink.description || 'Untitled Link',
     clicks,
-    createdAt: new Date(dbLink.created_at).toLocaleDateString(),
+    createdAt: new Date(storedLink.created_at).toLocaleDateString(),
     isActive: true, // Default to active
-    tags: dbLink.tags ? JSON.stringify(dbLink.tags) : '',
-    folder: dbLink.folder || 'links',
-    conversionTracking: dbLink.conversion_tracking || false,
+    tags: storedLink.tags && storedLink.tags.length > 0 ? storedLink.tags.join(', ') : '',
+    folder: storedLink.folder || 'links',
+    conversionTracking: storedLink.conversion_tracking || false,
   }
 }
 
 interface LinksContextType {
   links: Link[]
   updateLink: (id: string, updates: Partial<Link>) => void
-  updateLinkInDatabase: (id: string, updates: Partial<DatabaseLink>) => Promise<boolean>
+  updateLinkInDatabase: (id: string, updates: Partial<StoredLink>) => Promise<boolean>
   addLink: (link: Omit<Link, 'id'>) => void
   getLinkById: (id: string) => Link | undefined
-  addDatabaseLink: (dbLink: DatabaseLink, clicks?: number) => void
+  addDatabaseLink: (dbLink: StoredLink, clicks?: number) => void
   fetchUserLinks: (userId: string) => Promise<void>
   forceRefreshLinks: (userId: string) => Promise<void>
   isLoading: boolean
@@ -75,17 +73,19 @@ export function LinksProvider({ children }: { children: ReactNode }) {
       setCurrentUserId(userId)
       setIsConnecting(true)
       setError(null)
-    
       
       setIsConnecting(false)
       setIsLoading(true)
       
-      const linksWithCounts = await getLinksWithClickCounts(userId)
-      console.log('Received links with counts:', linksWithCounts.length);
+      // Get links from localStorage
+      const storedLinks = linksStorage.getAll(userId)
+      console.log('Received links from storage:', storedLinks.length);
       
-      const uiLinks = linksWithCounts.map(({ link, clickCount }) => 
-        convertDatabaseLinkToUI(link, clickCount)
-      )
+      // Get click counts for each link
+      const uiLinks = storedLinks.map(storedLink => {
+        const clicks = linksStorage.getClickCount(storedLink.id)
+        return convertStoredLinkToUI(storedLink, clicks)
+      })
       console.log('Converted to UI links:', uiLinks.length);
       
       setLinks(uiLinks)
@@ -110,11 +110,11 @@ export function LinksProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
-  const updateLinkInDatabase = useCallback(async (id: string, updates: Partial<DatabaseLink>): Promise<boolean> => {
+  const updateLinkInDatabase = useCallback(async (id: string, updates: Partial<StoredLink>): Promise<boolean> => {
     try {
-      const updatedLink = await updateDatabaseLink(id, updates)
+      const updatedLink = linksStorage.update(id, updates)
       if (updatedLink) {
-        // Update local state to reflect database changes
+        // Update local state to reflect storage changes
         setLinks(prevLinks =>
           prevLinks.map(link => {
             if (link.id === id) {
@@ -122,7 +122,7 @@ export function LinksProvider({ children }: { children: ReactNode }) {
                 ...link,
                 originalUrl: updatedLink.destination_url || link.originalUrl,
                 shortUrl: `localhost:3000/${updatedLink.slug || 'unknown'}`,
-                tags: updatedLink.tags ? (Array.isArray(updatedLink.tags) ? updatedLink.tags.join(', ') : JSON.stringify(updatedLink.tags)) : link.tags,
+                tags: updatedLink.tags && updatedLink.tags.length > 0 ? updatedLink.tags.join(', ') : '',
                 folder: updatedLink.folder || link.folder,
                 conversionTracking: updatedLink.conversion_tracking || link.conversionTracking,
                 description: updatedLink.description || link.description,
@@ -135,8 +135,8 @@ export function LinksProvider({ children }: { children: ReactNode }) {
       }
       return false
     } catch (error) {
-      console.error('Error updating link in database:', error)
-      const errorMessage = showErrorToast(error, 'Failed to update link in database')
+      console.error('Error updating link in storage:', error)
+      const errorMessage = showErrorToast(error, 'Failed to update link in storage')
       setError(errorMessage)
       return false
     }
@@ -150,8 +150,8 @@ export function LinksProvider({ children }: { children: ReactNode }) {
     setLinks(prevLinks => [newLink, ...prevLinks])
   }, [])
 
-  const addDatabaseLink = useCallback((dbLink: DatabaseLink, clicks: number = 0) => {
-    const uiLink = convertDatabaseLinkToUI(dbLink, clicks)
+  const addDatabaseLink = useCallback((dbLink: StoredLink, clicks: number = 0) => {
+    const uiLink = convertStoredLinkToUI(dbLink, clicks)
     setLinks(prevLinks => [uiLink, ...prevLinks])
   }, [])
 
@@ -163,10 +163,12 @@ export function LinksProvider({ children }: { children: ReactNode }) {
     try {
       setIsLoading(true)
       setError(null)
-      const linksWithCounts = await getLinksWithClickCounts(userId)
-      const uiLinks = linksWithCounts.map(({ link, clickCount }) => 
-        convertDatabaseLinkToUI(link, clickCount)
-      )
+      // Get links from localStorage
+      const storedLinks = linksStorage.getAll(userId)
+      const uiLinks = storedLinks.map(storedLink => {
+        const clicks = linksStorage.getClickCount(storedLink.id)
+        return convertStoredLinkToUI(storedLink, clicks)
+      })
       setLinks(uiLinks)
     } catch (error) {
       console.error('Error refreshing user links:', error)
@@ -178,36 +180,6 @@ export function LinksProvider({ children }: { children: ReactNode }) {
       setIsLoading(false)
     }
   }, [])
-
-  // Handle realtime analytics updates
-  const handleAnalyticsUpdate = useCallback((linkId: string, clickChange: number) => {
-    setLinks(prevLinks => 
-      prevLinks.map(link => 
-        link.id === linkId 
-          ? { ...link, clicks: Math.max(0, link.clicks + clickChange) }
-          : link
-      )
-    )
-  }, [])
-
-  // Set up realtime subscription
-  const { isSubscribed, updateLinkIds } = useRealtime({
-    userId: currentUserId || '',
-    onAnalyticsUpdate: handleAnalyticsUpdate,
-    onError: (error) => {
-      console.error('Realtime error:', error)
-      const errorMessage = showErrorToast(error, 'Realtime connection error')
-      setError(errorMessage)
-    }
-  })
-
-  // Update realtime subscription when links change
-  useEffect(() => {
-    if (links.length > 0) {
-      const linkIds = links.map(link => link.id)
-      updateLinkIds(linkIds)
-    }
-  }, [links, updateLinkIds])
 
   // Memoize the context value to prevent unnecessary re-renders
   const contextValue = useMemo(() => ({ 
@@ -223,7 +195,7 @@ export function LinksProvider({ children }: { children: ReactNode }) {
     isConnecting,
     hasInitialized,
     error,
-    isRealtimeConnected: isSubscribed
+    isRealtimeConnected: false // Frontend-only, no realtime
   }), [
     links, 
     updateLink, 
@@ -236,8 +208,7 @@ export function LinksProvider({ children }: { children: ReactNode }) {
     isLoading,
     isConnecting,
     hasInitialized,
-    error,
-    isSubscribed
+    error
   ])
 
   return (

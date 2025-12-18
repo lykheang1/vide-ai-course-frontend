@@ -43,38 +43,11 @@ const ClicksChart = React.memo(({
     setTotalClicks(initialTotalClicks)
   }, [initialData, initialTotalClicks])
 
-  const fetchAnalyticsData = useCallback(async (period: string) => {
-    try {
-      setLoading(true)
-      setError(null)
-      const response = await fetch(`/api/analytics?period=${period}`)
-      if (response.ok) {
-        const result = await response.json()
-        setChartData(result.data)
-        setTotalClicks(result.totalClicks)
-      } else {
-        const errorMessage = `Failed to fetch analytics data: ${response.status} ${response.statusText}`
-        setError(errorMessage)
-        setShowErrorToastState(true)
-        console.error('Failed to fetch analytics data:', response.status, response.statusText)
-      }
-    } catch (error) {
-      const errorMessage = showErrorToast(error, "An error occurred while fetching analytics data")
-      setError(errorMessage)
-      setShowErrorToastState(true)
-      console.error('Error fetching analytics data:', error)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  const handlePeriodChange = useCallback(async (period: string) => {
+  const handlePeriodChange = useCallback((period: string) => {
     setSelectedPeriod(period)
     onPeriodChange?.(period)
-    
-    // Fetch new data for the selected period
-    await fetchAnalyticsData(period)
-  }, [onPeriodChange, fetchAnalyticsData])
+    // Chart data is already computed from initialData, no need to fetch
+  }, [onPeriodChange])
 
   const handleCloseErrorToast = useCallback(() => {
     setShowErrorToastState(false)

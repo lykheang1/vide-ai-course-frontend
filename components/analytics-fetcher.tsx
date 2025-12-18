@@ -1,20 +1,15 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { createClient } from "@/lib/supabase/client"; // client-side supabase
+import { analyticsStorage, StoredAnalytics } from "@/lib/storage";
+import { useAuth } from "@/hooks/use-auth";
 import ClicksChart from "@/components/clicks-chart";
 import Toast from "./toast-notification";
 import { showErrorToast } from "@/lib/utils";
 
-interface AnalyticsData {
-  id: string;
-  clicked_at: string;
-  link_id: string;
-}
-
 const AnalyticsFetcher = React.memo(() => {
-  const supabase = createClient();
-  const [analytics, setAnalytics] = useState<AnalyticsData[]>([]);
+  const { user } = useAuth();
+  const [analytics, setAnalytics] = useState<StoredAnalytics[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showErrorToastState, setShowErrorToastState] = useState(false);
@@ -22,18 +17,16 @@ const AnalyticsFetcher = React.memo(() => {
   useEffect(() => {
     const fetchAnalytics = async () => {
       try {
-        const { data, error } = await supabase.from("analytics").select("*");
-
-        if (error) {
-          console.error("Error fetching analytics:", error);
-          const errorMessage = showErrorToast(error, "Failed to fetch analytics data");
-          setError(errorMessage);
-          setShowErrorToastState(true);
+        if (!user?.id) {
           setAnalytics([]);
-        } else {
-          setAnalytics(data || []);
-          setError(null);
+          setLoading(false);
+          return;
         }
+
+        // Get analytics from localStorage
+        const userAnalytics = analyticsStorage.getByUserId(user.id);
+        setAnalytics(userAnalytics);
+        setError(null);
       } catch (err) {
         console.error("Unexpected error fetching analytics:", err);
         const errorMessage = showErrorToast(err, "An unexpected error occurred while fetching analytics");
@@ -46,7 +39,7 @@ const AnalyticsFetcher = React.memo(() => {
     };
 
     fetchAnalytics();
-  }, [supabase]);
+  }, [user?.id]);
 
   const handleCloseErrorToast = useCallback(() => {
     setShowErrorToastState(false);

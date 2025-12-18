@@ -4,7 +4,7 @@ import React, { useState, useMemo, useCallback } from "react"
 import { HelpCircle, RefreshCw, Tag, Folder, Zap, Target, Calendar, Lock, Plus } from 'lucide-react'
 
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -59,7 +59,7 @@ export const LinkModal = React.memo(({ isOpen, onOpenChange, onCreateLink, onErr
         onError?.("Please enter a destination URL")
         return
       }
-      
+
       if (!formData.shortUrl.trim()) {
         onError?.("Please enter a short URL")
         return
@@ -67,7 +67,7 @@ export const LinkModal = React.memo(({ isOpen, onOpenChange, onCreateLink, onErr
 
       setIsLoading(true)
       const fullShortUrl = `${formData.shortUrlDomain}/${formData.shortUrl}`
-      
+
       await onCreateLink({
         destinationUrl: formData.destinationUrl,
         shortUrl: fullShortUrl,
@@ -141,6 +141,7 @@ export const LinkModal = React.memo(({ isOpen, onOpenChange, onCreateLink, onErr
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl p-0 gap-0 bg-[#101011] border-[#333333]">
+        <DialogTitle className="sr-only">Create New Link</DialogTitle>
         <div className="flex">
           {/* Left Column */}
           <div className="flex-1 p-6 space-y-6">
@@ -168,8 +169,8 @@ export const LinkModal = React.memo(({ isOpen, onOpenChange, onCreateLink, onErr
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <Label htmlFor="shortlink" className="text-white">Short Link</Label>
-                <RefreshCw 
-                  className="h-4 w-4 text-[#BCBCBC] ml-auto cursor-pointer hover:text-white" 
+                <RefreshCw
+                  className="h-4 w-4 text-[#BCBCBC] ml-auto cursor-pointer hover:text-white"
                   onClick={handleRefreshClick}
                 />
               </div>

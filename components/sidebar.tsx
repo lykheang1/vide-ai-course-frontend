@@ -36,15 +36,14 @@ import {
     DropdownMenuTrigger,
   } from "@/components/ui/dropdown-menu"
   import { useAuth } from "@/hooks/use-auth"
-  import { createClient } from "@/lib/supabase/client"
-  import { User as UserType } from "@/lib/supabase/types"
+  import { userStorage, StoredUser } from "@/lib/storage"
   import Link from "next/link"
   import { useRouter } from "next/navigation"
   import { showErrorToast } from "@/lib/utils"
 
 const AppSidebar = React.memo(() => {
     const { user } = useAuth()
-    const [userData, setUserData] = useState<UserType | null>(null)
+    const [userData, setUserData] = useState<StoredUser | null>(null)
     const [loading, setLoading] = useState(true)
     const router = useRouter()
 
@@ -52,31 +51,21 @@ const AppSidebar = React.memo(() => {
         const fetchUserData = async () => {
             if (user?.id) {
                 try {
-                    // First try to get user data from the database
-                    const supabase = createClient()
-                    const { data, error } = await supabase
-                        .from('users')
-                        .select('*')
-                        .eq('id', user.id)
-                        .single()
-
-                    if (error) {
-                        console.log('Database fetch failed, using auth metadata:', error.message)
-                        // If database fetch fails, use auth user metadata as fallback
-                        setUserData({
+                    // Get user data from localStorage
+                    let storedUser = userStorage.getById(user.id)
+                    if (!storedUser) {
+                        // Create user if it doesn't exist
+                        storedUser = userStorage.create({
                             id: user.id,
-                            created_at: user.created_at || new Date().toISOString(),
-                            name: user.user_metadata?.display_name || user.user_metadata?.name || user.user_metadata?.full_name,
+                            name: user.user_metadata?.display_name || user.user_metadata?.name || user.user_metadata?.full_name || 'User',
                             email: user.email
                         })
-                    } else {
-                        console.log('Successfully fetched user data from database:', data)
-                        setUserData(data)
                     }
+                    setUserData(storedUser)
                 } catch (error) {
                     console.error('Error fetching user data:', error)
                     showErrorToast(error, 'Failed to fetch user data')
-                    // Fallback to auth user metadata
+                    // Fallback to user metadata
                     setUserData({
                         id: user.id,
                         created_at: user.created_at || new Date().toISOString(),
@@ -111,8 +100,8 @@ const AppSidebar = React.memo(() => {
 
     const handleLogout = useCallback(async () => {
         try {
-            const supabase = createClient()
-            await supabase.auth.signOut()
+            // Clear current user from localStorage (frontend-only)
+            userStorage.clearCurrent()
             router.push('/auth')
         } catch (error) {
             console.error('Error logging out:', error)

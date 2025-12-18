@@ -27,32 +27,30 @@ import { LinkModal } from "./link-modal"
 import { useLinks, Link as UILink } from "@/hooks/use-links"
 import { useAuth } from "@/hooks/use-auth"
 import Toast from "./toast-notification"
-import { createLink } from "@/lib/supabase/helpers"
-import { Link as DatabaseLink } from "@/lib/supabase/types"
+import { linksStorage, analyticsStorage } from "@/lib/storage"
 import { Skeleton } from "@/components/ui/skeleton"
-import { recordLinkClick } from "@/lib/supabase/helpers"
 import { showErrorToast } from "@/lib/utils"
 
 const LinkCard = React.memo(({ link }: { link: UILink }) => {
   const router = useRouter()
-  
+
   const handleTestClick = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation()
     try {
-      await recordLinkClick(link.id)
+      analyticsStorage.recordClick(link.id)
     } catch (error) {
       console.error('Error recording test click:', error)
     }
   }, [link.id])
-  
+
   const handleCardClick = useCallback(() => {
     router.push(`/link/${link.id}`)
   }, [router, link.id])
-  
+
   const handleCopyClick = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
   }, [])
-  
+
   return (
     <Card
       className="p-4 border hover:bg-gray-800/10 transition-colors cursor-pointer"
@@ -161,29 +159,29 @@ export function LinkDashboard() {
 
       // Extract short code from the full short URL (remove domain)
       const shortCode = newLinkData.shortUrl.split('/').pop() || newLinkData.shortUrl
-      
-      // Create link data for database
-      const linkData: Omit<DatabaseLink, 'id' | 'created_at'> = {
+
+      // Create link data for storage
+      const linkData = {
         user_id: user.id,
         description: newLinkData.description || "Untitled Link",
         destination_url: newLinkData.destinationUrl,
         slug: shortCode,
         conversion_tracking: true,
-        tags: newLinkData.tags ? newLinkData.tags.split(',').map(tag => tag.trim()) : [],
+        tags: newLinkData.tags ? newLinkData.tags.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0) : [],
         folder: "links"
       }
-      
-      // Send to database
-      const createdLink = await createLink(linkData)
-      
+
+      // Save to localStorage
+      const createdLink = linksStorage.create(linkData)
+
       if (!createdLink) {
-        throw new Error("Failed to create link in database")
+        throw new Error("Failed to create link in storage")
       }
-      
+
       // Refresh the links list to show the newly created link
       await forceRefreshLinks(user.id)
       setIsModalOpen(false)
-      
+
       // Show success toast
       setToast({
         show: true,
@@ -191,17 +189,17 @@ export function LinkDashboard() {
         title: 'Link Created Successfully',
         description: `Your short link ${newLinkData.shortUrl} has been created and is ready to use.`
       })
-          } catch (error) {
-        console.error('Error creating link:', error)
-        const errorMessage = showErrorToast(error, 'There was an error creating your link. Please try again.')
-        // Show error toast
-        setToast({
-          show: true,
-          type: 'error',
-          title: 'Failed to Create Link',
-          description: errorMessage
-        })
-      }
+    } catch (error) {
+      console.error('Error creating link:', error)
+      const errorMessage = showErrorToast(error, 'There was an error creating your link. Please try again.')
+      // Show error toast
+      setToast({
+        show: true,
+        type: 'error',
+        title: 'Failed to Create Link',
+        description: errorMessage
+      })
+    }
   }, [user?.id, forceRefreshLinks])
 
   const handleModalError = useCallback((error: string) => {
@@ -229,7 +227,7 @@ export function LinkDashboard() {
 
   // Memoize expensive calculations
   const skeletonArray = useMemo(() => [...Array(3)], [])
-  
+
   const dropdownMenuContent = useMemo(() => (
     <DropdownMenuContent className="bg-gray-900 border-gray-800">
       <DropdownMenuItem className="text-gray-300 hover:text-white hover:bg-gray-800">
@@ -296,8 +294,8 @@ export function LinkDashboard() {
             </div>
 
             <div className="ml-auto">
-              <Button 
-                className="text-white hover:bg-gray-700" 
+              <Button
+                className="text-white hover:bg-gray-700"
                 style={{ backgroundColor: "#1F1F1F" }}
                 onClick={() => setIsModalOpen(true)}
                 disabled={!user}
@@ -361,7 +359,7 @@ export function LinkDashboard() {
                   <div className="text-center">
                     <div className="text-red-400 mb-2">Error loading links</div>
                     <div className="text-gray-500 text-sm mb-4">{error}</div>
-                    <Button 
+                    <Button
                       onClick={handleRetryClick}
                       className="text-white hover:bg-gray-700"
                       style={{ backgroundColor: "#1F1F1F" }}
@@ -392,15 +390,15 @@ export function LinkDashboard() {
           </div>
         </SidebarInset>
       </SidebarProvider>
-      
+
       <LinkModal isOpen={isModalOpen} onOpenChange={handleModalOpenChange} onCreateLink={handleCreateLink} onError={handleModalError} />
-      
+
       {toast.show && (
-        <Toast 
-          type={toast.type} 
-          title={toast.title} 
-          description={toast.description} 
-          onClose={handleCloseToast} 
+        <Toast
+          type={toast.type}
+          title={toast.title}
+          description={toast.description}
+          onClose={handleCloseToast}
         />
       )}
     </div>

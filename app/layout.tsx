@@ -6,7 +6,6 @@ import { LinksProvider } from "@/hooks/use-links"
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import GoogleAnalytics from "@/components/google-analytics"
-import "@/lib/google-auth"
 
 const inter = Inter({ subsets: ["latin"] })
 
